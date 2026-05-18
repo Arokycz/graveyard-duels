@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graveyard Duels</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --blood-red: #8a0303;
+            --bright-blood: #ff0000;
+            --hell-fire: #ff3300;
+            --gold: #d4af37;
+            --panel-bg: #050505;
+            --text-main: #f4e8d6;
+            --text-muted: #a19288;
+            --card-bg: #110e0d;
+            --pink: #ff0055;
+            --cyan: #00e5ff;
+        }
+
+        body { 
+            margin: 0; padding: 0; height: 100vh; 
+            background: #020101 url('img/bg_graveyard.jpg') center center / cover no-repeat !important;
+            color: var(--text-main); 
+            font-family: 'Inter', sans-serif; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            overflow: hidden; user-select: none; 
+            position: relative;
+        }
+
+        /* --- AMBIENTNÍ EFEKTY --- */
+        .lightning-flash {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #fff; opacity: 0; pointer-events: none; z-index: 1;
+        }
+        .strike { animation: flashAnim 0.4s ease-out; }
+        @keyframes flashAnim {
+            0% { opacity: 0; } 10% { opacity: 0.6; } 15% { opacity: 0.1; } 25% { opacity: 0.7; } 100% { opacity: 0; }
+        }
+
+        .crow-container { position: absolute; top: 0; left: 0; width: 100%; height: 50%; pointer-events: none; z-index: 2; overflow: hidden; }
+        .crow { position: absolute; width: 15px; height: 15px; background: #000; clip-path: polygon(0% 0%, 50% 40%, 100% 0%, 50% 100%); opacity: 0.5; animation: flyAcross 9s linear infinite; }
+        .crow::before { content: ''; position: absolute; width: 100%; height: 100%; background: #000; clip-path: polygon(0% 0%, 50% 40%, 100% 0%, 50% 100%); animation: flap 0.35s ease-in-out infinite alternate; }
+        @keyframes flap { 0% { transform: scaleY(1); } 100% { transform: scaleY(-0.3); } }
+        @keyframes flyAcross {
+            0% { transform: translate(-50px, 120px) scale(0.5); }
+            50% { transform: translate(50vw, 30px) scale(1); }
+            100% { transform: translate(105vw, 140px) scale(0.6); }
+        }
+
+        /* --- STRUKTURA AUTOMATU --- */
+        .game-container { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; }
+
+        .slot-machine {
+            width: 1400px; height: 1000px;
+            background: url('img/slot_overlay.png') center center / 100% 100% no-repeat;
+            position: relative;
+            padding-top: 175px;
+            padding-left: 610px; 
+        }
+
+        .slot-frame-title {
+            position: absolute;
+            top: 75px; 
+            left: 645px; 
+            width: 700px; 
+            text-align: center;
+            font-family: 'Cinzel Decorative', cursive;
+            font-size: 34px;
+            font-weight: 900;
+            color: var(--gold);
+            letter-spacing: 4px;
+            text-shadow: 2px 2px 5px #000, 0 0 25px rgba(212, 175, 55, 0.5);
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        .reels-grid { 
+            display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; 
+            width: 700px; height: 670px; 
+        }
+        
+        .reel { display: grid; grid-template-rows: repeat(5, 1fr); gap: 6px; transform-origin: top center; position: relative; }
+        .reel.expanded-reel { gap: 0px !important; }
+
+        .cell { 
+            background: var(--card-bg); 
+            border: 1px solid rgba(45, 38, 34, 0.25); 
+            border-radius: 3px; 
+            display: flex; justify-content: center; align-items: center; position: relative; overflow: hidden;
+            background-size: 90% 90%; background-repeat: no-repeat; background-position: center center;
+            box-shadow: inset 0 0 8px rgba(0,0,0,0.9);
+        }
+        .cell .sym-text { display: none; }
+
+        .cell.scatter_duel, .cell.scatter_sticky {
+            box-shadow: inset 0 0 15px rgba(138, 3, 3, 0.8), 0 0 10px rgba(138, 3, 3, 0.5);
+            border-color: var(--blood-red);
+            animation: scatterGlow 1.5s ease-in-out infinite alternate;
+        }
+        @keyframes scatterGlow {
+            0% { box-shadow: inset 0 0 10px rgba(138, 3, 3, 0.6); }
+            100% { box-shadow: inset 0 0 25px rgba(255, 0, 0, 0.9), 0 0 8px rgba(255, 0, 0, 0.4); }
+        }
+
+        /* --- STYL PRO PULZOVÁNÍ VS SYMBOLU --- */
+        .cell.vs {
+            background-image: url('img/sym_vs.png') !important;
+            box-shadow: inset 0 0 15px rgba(212, 175, 55, 0.4);
+            border: 1px solid var(--gold) !important;
+            animation: vsFrameGlow 1.2s ease-in-out infinite alternate;
+        }
+        @keyframes vsFrameGlow {
+            0% { border-color: #5e4c40; box-shadow: inset 0 0 10px rgba(0,0,0,0.8), 0 0 5px rgba(212, 175, 55, 0.2); }
+            100% { border-color: var(--gold); box-shadow: inset 0 0 20px rgba(212, 175, 55, 0.5), 0 0 12px rgba(212, 175, 55, 0.6); }
+        }
+
+        /* GRAFIKA OSTATNÍCH SYMBOLŮ */
+        .sym-9 { background-image: url('img/sym_9.png'); }
+        .sym-10 { background-image: url('img/sym_10.png'); }
+        .sym-j { background-image: url('img/sym_j.png'); }
+        .sym-q { background-image: url('img/sym_q.png'); }
+        .sym-k { background-image: url('img/sym_k.png'); }
+        .sym-a { background-image: url('img/sym_a.png'); }
+        .sym-kriz { background-image: url('img/sym_kriz.png'); }
+        .sym-lebka { background-image: url('img/sym_lebka.png'); }
+        .sym-krev { background-image: url('img/sym_krev.png'); background-size: 82% 82%; }
+        .sym-marnice { background-image: url('img/sym_marnice.png'); background-size: 92% 92%; }
+        .sym-wild { background-image: url('img/sym_wild.png'); }
+        .sym-zbran { background-image: url('img/scatter_duels.png'); }
+        .sym-hrob { background-image: url('img/scatter_robbery.png'); }
+
+        .cell.win { border-color: var(--gold); background-color: #2b2218; box-shadow: inset 0 0 25px rgba(212, 175, 55, 0.4), 0 0 15px rgba(212, 175, 55, 0.5); transform: scale(1.02); z-index: 10; }
+        .cell.rip-grave { filter: grayscale(0.9) brightness(0.2); }
+        .cell.sticky-locked { border-color: var(--cyan); box-shadow: inset 0 0 15px rgba(0, 229, 255, 0.2); }
+
+        /* --- SPOJENÝ VS VÁLEC --- */
+        .reel.expanded-reel .cell { 
+            border: none !important; border-radius: 0 !important; box-shadow: none !important; 
+            background-size: 100% 500%; background-repeat: no-repeat;
+        }
+        .reel.expanded-reel .cell:nth-child(1) { background-position: center top; }
+        .reel.expanded-reel .cell:nth-child(2) { background-position: center 25%; }
+        .reel.expanded-reel .cell:nth-child(3) { background-position: center 50%; }
+        .reel.expanded-reel .cell:nth-child(4) { background-position: center 75%; }
+        .reel.expanded-reel .cell:nth-child(5) { background-position: center bottom; }
+
+        .duel-state-start .cell { background-image: url('img/duel_start.png') !important; }
+        .duel-state-clash .cell { background-image: url('img/duel_clash_flash.png') !important; }
+        .duel-state-win-reaper .cell { background-image: url('img/duel_win_reaper.png') !important; }
+        .duel-state-win-human .cell { background-image: url('img/duel_win_human.png') !important; }
+
+        .expanded-reel-animate { animation: hacksawExpand 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+        @keyframes hacksawExpand { 0% { transform: scaleY(0.3); } 100% { transform: scaleY(1); } }
+
+        .reel.expanded-reel::before, .reel.expanded-reel::after {
+            content: ''; position: absolute; top: 0; width: 4px; height: 100%; z-index: 100; pointer-events: none;
+            background: linear-gradient(to bottom, transparent, var(--blood-red), #ff0000, transparent);
+            background-size: 100% 200%; animation: flowingBlood 0.6s linear infinite; box-shadow: 0 0 8px #ff0000;
+        }
+        .reel.expanded-reel::before { left: 0px; }
+        .reel.expanded-reel::after { right: 0px; }
+        @keyframes flowingBlood { 0% { background-position: 0% 0%; } 100% { background-position: 0% 200%; } }
+
+        .smoke-burst {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(255,255,255,0.4) 0%, rgba(0,0,0,0) 70%);
+            mix-blend-mode: screen; opacity: 0; z-index: 150; pointer-events: none;
+        }
+        .smoke-active { animation: smokeAn 0.6s ease-out forwards; }
+        @keyframes smokeAn { 0% { opacity: 1; transform: scale(0.8); filter: blur(0px); } 100% { opacity: 0; transform: scale(1.5); filter: blur(15px); } }
+
+        .duel-vs-box {
+            position: absolute; width: 100%; display: flex; flex-direction: column; justify-content: space-between;
+            height: 76%; top: 12%; z-index: 120; font-family: 'Cinzel Decorative', cursive; font-weight: 900; font-size: 34px; text-align: center;
+        }
+        .multi-reaper { color: #ff2200; text-shadow: 0 0 8px #000, 0 0 20px #ff0000; animation: slamLeft 0.18s ease-out forwards; }
+        .multi-human { color: #00e5ff; text-shadow: 0 0 8px #000, 0 0 20px #00a2ff; animation: slamRight 0.18s ease-out forwards; }
+
+        .shake-effect { animation: hacksawShake 0.4s ease-in-out; }
+        @keyframes hacksawShake {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-4px, 3px); }
+            40% { transform: translate(4px, -3px); }
+            60% { transform: translate(-3px, -2px); }
+            80% { transform: translate(3px, 3px); }
+        }
+
+        .duel-overlay-multi {
+            font-family: 'Cinzel Decorative', cursive, sans-serif; 
+            font-size: 58px; 
+            color: #ff1a1a; 
+            font-weight: 900; 
+            z-index: 140; 
+            text-align: center; 
+            width: 100%; 
+            position: absolute; 
+            top: 45%;
+            text-shadow: 3px 3px 4px #000, 0 0 20px #8a0303, 0 0 35px #ff0000;
+            animation: bloodSlam 0.35s cubic-bezier(0.215, 0.610, 0.355, 1.000) forwards, bloodPulse 1.2s ease-in-out infinite alternate;
+        }
+        @keyframes bloodSlam { 0% { transform: scale(4.5); filter: brightness(2); opacity: 0; } 100% { transform: scale(1); filter: brightness(1); opacity: 1; } }
+        @keyframes bloodPulse { 0% { text-shadow: 3px 3px 4px #000, 0 0 20px #8a0303, 0 0 35px #ff0000; } 100% { text-shadow: 3px 3px 4px #000, 0 0 30px #ff0000, 0 0 55px #ff5555; transform: scale(1.03); } }
+
+        /* ==========================================================================
+           MODIFIKOVANÝ PANEL - EXTRÉMNÍ STRANY NASTAVENY NA -250px
+           ========================================================================== */
+        .control-panel {
+            position: absolute; 
+            bottom: 30px; 
+            left: 480px; 
+            width: 960px; 
+            height: 190px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            z-index: 5000;
+        }
+
+        /* LEVÁ STRANA: Roztaženo na požadovaných -250px */
+        .left-controls-group { 
+            display: flex; 
+            gap: 25px; 
+            align-items: center; 
+            position: relative; 
+            z-index: 6000; 
+            min-width: 250px;
+            justify-content: flex-start;
+            margin-left: -250px; /* FIX: Posunuto maximálně doleva */
+        }
+        
+        /* PRAVÁ STRANA: Roztaženo na požadovaných -250px */
+        .right-controls-group { 
+            display: flex; 
+            align-items: center; 
+            gap: 25px; 
+            position: relative; 
+            z-index: 6000; 
+            min-width: 550px;
+            justify-content: flex-end;
+            margin-right: -250px; /* FIX: Posunuto maximálně doprava */
+        }
+
+        /* STRUKTURA FINANČNÍCH TEXTŮ POD MŘÍŽKOU */
+        .stone-stats-display {
+            position: absolute;
+            bottom: 125px;
+            left: 645px; 
+            width: 700px;
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            pointer-events: none;
+            z-index: 4500;
+        }
+
+        /* ZÓNA NALEVO: Zůstatek a Výhra bonusu drží pozici pod levým krajem mřížky */
+        .stat-left-zone {
+            display: flex;
+            gap: 40px;
+            align-items: center;
+            position: absolute;
+            left: -200px; 
+        }
+
+        /* ZÓNA UPROSTŘED: Skrytá/nevyužívaná, pokud netřeba */
+        .stat-center-zone {
+            display: none; /* Odstraněna duplicita prostředního textu */
+        }
+
+        /* ZÓNA NAPRAVO: Přejmenovaná hlavní VÝHRA zarovnaná pod pravý okraj mřížky */
+        .stat-right-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            position: absolute;
+            right: 100px; 
+            text-align: right;
+        }
+
+        .clean-stat-box { display: flex; flex-direction: column; justify-content: center; }
+        
+        /* Čitelné bílé texty */
+        .clean-stat-box .lbl { 
+            font-size: 11px; 
+            color: #ffffff; 
+            font-weight: bold; 
+            letter-spacing: 1px; 
+            text-transform: uppercase; 
+            text-shadow: 1px 1px 3px #000, 0 0 4px rgba(0,0,0,0.8); 
+        }
+        .clean-stat-box .val { font-family: 'Cinzel Decorative', cursive; font-size: 19px; margin-top: 3px; text-shadow: 2px 2px 4px #000; font-weight: 900; }
+
+        .bet-container-vertical { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 130px; }
+        .bet-container-vertical .lbl { font-size: 11px; color: #ffffff; font-weight: bold; text-shadow: 1px 1px 2px #000; letter-spacing: 1px;}
+        .bet-arrows-row { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+
+        /* VELIKOSTI TLAČÍTEK V LINII */
+        .btn-round-action { 
+            font-family: 'Cinzel Decorative', cursive; 
+            background: linear-gradient(#261f1a, #120e0c); 
+            border: 2px solid #4a3b31; 
+            color: #b5a499; 
+            width: 70px; height: 70px; 
+            border-radius: 50%; 
+            font-size: 24px; 
+            cursor: pointer; 
+            transition: 0.2s; 
+            display: flex; align-items: center; justify-content: center; 
+            box-shadow: 0 5px 10px rgba(0,0,0,0.8);
+        }
+        .btn-round-action:hover { color: #fff; border-color: #6e584a; background: linear-gradient(#332922, #1a1411); }
+
+        .btn-bonus-circle { 
+            font-family: 'Cinzel Decorative', cursive; 
+            background: radial-gradient(circle, #3d1111 0%, #1c0505 100%); 
+            border: 3px solid #5e1a1a; 
+            color: #ffbaba; 
+            width: 100px; 
+            height: 100px; 
+            border-radius: 50%; 
+            font-size: 14px; 
+            font-weight: 900; 
+            letter-spacing: 1px;
+            text-transform: uppercase; 
+            cursor: pointer; 
+            transition: 0.2s ease-in-out; 
+            box-shadow: 0 5px 12px rgba(0,0,0,0.9); 
+            display: flex; align-items: center; justify-content: center;
+        }
+        .btn-bonus-circle:hover { 
+            color: #fff; border-color: #a82e2e; 
+            background: radial-gradient(circle, #5e1a1a 0%, #290808 100%);
+            box-shadow: 0 0 15px rgba(255, 0, 0, 0.4), 0 5px 12px #000;
+        }
+
+        /* AUTO tlačítko rozměr 70x70 */
+        .btn-autospin-small { 
+            font-family: 'Cinzel Decorative', cursive; 
+            background: linear-gradient(#1e3323, #0b140e); 
+            border: 2px solid #2d4f34; 
+            color: #aeffba; 
+            width: 70px; 
+            height: 70px; 
+            border-radius: 50%; 
+            font-size: 12px; 
+            font-weight: 900; 
+            cursor: pointer; 
+            transition: 0.2s; 
+            display: flex; align-items: center; justify-content: center; 
+            box-shadow: 0 5px 10px rgba(0,0,0,0.8); 
+            text-transform: uppercase; 
+        }
+        .btn-autospin-small:hover { color: #fff; border-color: #437d51; background: linear-gradient(#27422e, #101c13); }
+
+        /* SPIN tlačítko rozměr 135x135 bez emoji */
+        .btn-spin-ritual-gothic { 
+            font-family: 'Cinzel Decorative', cursive; 
+            background: radial-gradient(circle, #3b302a 0%, #1c1613 100%); 
+            border: 4px solid #544338; 
+            color: #f4e8d6; 
+            width: 135px; 
+            height: 135px; 
+            border-radius: 50%; 
+            cursor: pointer; 
+            box-shadow: 0 8px 20px rgba(0,0,0,0.9), inset 0 4px 10px rgba(0,0,0,0.8);
+            transition: all 0.15s ease-in-out; 
+            display: flex; 
+            flex-direction: column;
+            align-items: center; 
+            justify-content: center;
+        }
+        .btn-spin-ritual-gothic .btn-text-label {
+            font-size: 18px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            text-shadow: 2px 2px 4px #000;
+            color: #c4b5a7;
+        }
+        .btn-spin-ritual-gothic:hover { 
+            border-color: #8c715e; 
+            background: radial-gradient(circle, #4f4139 0%, #241d1a 100%);
+            box-shadow: 0 0 25px rgba(212, 175, 55, 0.25), 0 8px 20px #000;
+        }
+        .btn-spin-ritual-gothic:hover .btn-text-label { color: #fff; }
+        .btn-spin-ritual-gothic:active { transform: scale(0.96); }
+        .btn-spin-ritual-gothic:disabled { background: #141110 !important; border-color: #2b231f !important; color: #40352e !important; cursor: not-allowed; box-shadow: none; transform: none; }
+
+        /* SKRÝVÁNÍ VÝHRY BONUSU MIMO FS KOLA */
+        .bonus-win-box-style { display: none; }
+        .bonus-win-box-style.show-bonus-panel { display: flex; }
+
+        .as-dropdown {
+            position: absolute; bottom: 200px; right: 150px; background: #0c0a09; border: 2px solid #2d4f34;
+            border-radius: 8px; padding: 15px; display: none; flex-direction: column; gap: 8px; box-shadow: 0 10px 25px #000; z-index: 8000;
+            width: 180px;
+        }
+        .as-dropdown.show { display: flex; }
+        .as-btn-opt { font-family: 'Cinzel Decorative', cursive; background: #1a1513; border: 1px solid #3d3126; color: #fff; padding: 8px; font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 12px; text-align: center;}
+        .as-btn-opt:hover { background: #2d5e34; border-color: #448f4d; }
+        
+        .as-skip-container {
+            display: flex; align-items: center; gap: 10px; border-top: 1px solid #241e1a; padding-top: 10px; margin-top: 5px;
+            color: #aeffba; font-size: 11px; font-weight: bold; cursor: pointer;
+        }
+        .as-skip-container input { cursor: pointer; accent-color: #2d5e34; }
+
+        .bonus-buy-visual-icon { width: 75px; height: 75px; background-size: contain; background-repeat: no-repeat; background-position: center; margin-bottom: 12px; }
+        .overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.9); z-index: 20000; display: flex; justify-content: center; align-items: center; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; backdrop-filter: blur(8px); }
+        .overlay.show { opacity: 1; pointer-events: auto; }
+
+        .popup-box { background: #0c0a09; border: 2px solid #5e1111; padding: 40px; border-radius: 6px; max-width: 850px; width: 95%; text-align: center; box-shadow: 0 0 50px #000; }
+        .popup-title { font-family: 'Cinzel Decorative', cursive; color: #8a0303; font-size: 36px; margin: 0 0 15px 0; text-shadow: 0 0 15px rgba(255,0,0,0.4); font-weight: 900; letter-spacing: 2px; }
+        .popup-desc { color: #d4e8d6; font-size: 18px; line-height: 1.6; white-space: pre-wrap; font-weight: 700; text-shadow: 1px 1px 2px #000; }
+        .btn-close { font-family: 'Cinzel Decorative', cursive; background: #3d0202; color: #ffbaba; border: 1px solid #7a0c0c; padding: 14px 40px; font-weight: 900; border-radius: 4px; cursor: pointer; margin-top: 25px; text-transform: uppercase; font-size: 14px; }
+        .btn-close:hover { background: #8a0303; color: #fff; box-shadow: 0 0 15px rgba(255,0,0,0.4); }
+
+        .menu-drawer { position: absolute; bottom: 200px; left: 300px; width: 260px; background: rgba(5,5,5,0.98); border: 1px solid #3a2e24; border-radius: 8px; padding: 15px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 15px 30px #000; z-index: 99999 !important; opacity: 0; transform: translateY(15px); pointer-events: none; transition: 0.25s cubic-bezier(0.165, 0.84, 0.44, 1); }
+        .menu-drawer.open { opacity: 1; transform: translateY(0); pointer-events: auto; }
+        .menu-item { display: flex; justify-content: space-between; align-items: center; background: #120f0d; padding: 11px 14px; border-radius: 4px; border: 1px solid #241e1a; font-size: 12px; font-weight: bold; cursor: pointer; color: #b5a499; }
+        .menu-item:hover { color: #fff; background: #1c1613; border-color: #3a2e24; }
+        .toggle-status { color: var(--gold); font-family: 'Cinzel Decorative', cursive; font-size: 11px; }
+
+        .intro-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #000000 !important; z-index: 999999 !important; display: flex; flex-direction: column; justify-content: center; align-items: center; transition: opacity 0.5s ease-out; }
+        .intro-content { text-align: center; }
+        .intro-logo { font-family: 'Cinzel Decorative', cursive; font-size: 70px; color: var(--gold); text-shadow: 0 0 35px rgba(212,175,55,0.4), 3px 3px 0 #000; margin: 0; letter-spacing: 2px;}
+        .intro-vol { font-size: 20px; color: var(--blood-red); font-weight: 900; letter-spacing: 6px; margin-bottom: 5px; font-family: 'Cinzel Decorative', cursive; text-shadow: 0 0 10px #000; }
+        .intro-mw { font-size: 24px; color: #a19288; font-weight: 900; margin-bottom: 40px; font-family: 'Cinzel Decorative', cursive; letter-spacing: 1px;}
+
+        .bb-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-top: 20px; }
+        .bb-card { background: #0c0a09; border: 1px solid #2a211b; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; }
+        .bb-card h3 { margin: 0 0 10px 0; color: var(--cyan); font-family: 'Cinzel Decorative', cursive; font-size: 13px; letter-spacing: 0.5px;}
+        .bb-card p { font-size: 11px; color: #8c7e75; margin-bottom: 12px; height: 45px; line-height: 1.4; text-align: center;}
+        .bb-card.bb-feature h3 { color: #ffaa00; }
+        .bb-card.bb-duel h3 { color: var(--pink); }
+        
+        .btn-buy-opt { font-family: 'Cinzel Decorative', cursive; width: 100%; background: #1a1411; color: #d4e8d6; font-weight: bold; padding: 12px 5px; border: 1px solid #332721; border-radius: 6px; cursor: pointer; font-size: 11px; }
+        .btn-buy-opt:hover { background: var(--cyan); color: #000; border-color: var(--cyan); }
+        .bb-feature .btn-buy-opt:hover { background: #ffaa00; color: #000; border-color: #ffaa00;}
+        .bb-duel .btn-buy-opt:hover { background: var(--pink); color: #fff; border-color: var(--pink);}
+        
+        .bb-bet-adjust { display: flex; align-items: center; justify-content: center; gap: 20px; background: #120f0d; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #241e1a;}
+        .bb-bet-adjust span { font-size: 22px; font-weight: 900; color: var(--gold); width: 120px; font-family: 'Cinzel Decorative', cursive;}
+        .bb-bet-adjust button { width: 40px; height: 40px; background: #261f18; color: #fff; border: 1px solid #3d3126; border-radius: 50%; font-size: 22px; cursor: pointer; }
+        .bb-bet-adjust button:hover { background: var(--gold); color: #000; }
+
+        .fs-overlay { flex-direction: column; background: rgba(3, 2, 2, 0.96) !important; z-index: 999999 !important;}
+        .fs-title { font-family: 'Cinzel Decorative', cursive; font-size: 64px; font-weight: 900; color: var(--gold); margin: 0; text-align: center; letter-spacing: 4px; text-shadow: 3px 3px 6px #000, 0 0 30px rgba(212, 175, 55, 0.6); line-height: 1.2;}
+        .fs-title.epic { color: #cc0000 !important; text-shadow: 4px 4px 8px #000, 0 0 40px #8a0303, 0 0 70px #ff0000 !important; letter-spacing: 6px;}
+        .fs-title.legendary { color: #b055ff !important; text-shadow: 4px 4px 8px #000, 0 0 45px #6a0dad, 0 0 80px #b055ff !important; letter-spacing: 8px;}
+        .fs-amt { font-family: 'Cinzel Decorative', cursive; font-size: 56px; font-weight: 900; color: #f4e8d6; text-shadow: 3px 3px 5px #000, 0 0 15px rgba(244, 232, 214, 0.3); margin-top: 30px; letter-spacing: 2px;}
+
+        .info-section { margin-bottom: 20px; background: #111; padding: 15px; border-radius: 8px; border: 1px solid #333; text-align: left; }
+        .info-section h3 { margin: 0 0 10px 0; color: var(--gold); font-size: 16px; text-transform: uppercase; }
+        .sym-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        
+        .pay-card { background: #1a1a1a; padding: 10px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; border: 1px solid #333; }
+        .pay-card .sym-visual-box { width: 60px; height: 60px; background-size: contain; background-repeat: no-repeat; background-position: center; margin-bottom: 6px; }
+        .pay-card .vals { font-size: 12px; color: #887a70; text-align: center; line-height: 1.6; }
+        .pay-card .vals span { color: #fff; font-weight: bold; }
+
+        .paylines-visual { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 15px; }
+        .payline-diagram { background: #000; border: 1px solid #333; padding: 5px; border-radius: 4px; width: 90px; }
+        .payline-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; aspect-ratio: 1/1;}
+        .payline-cell { background: #222; border-radius: 2px; }
+        .payline-cell.active { background: var(--gold); box-shadow: 0 0 4px var(--gold); }
+    </style>
+</head>
+<body>
+
+    <div class="intro-screen" id="intro-screen">
+        <div class="intro-content">
+            <h2 class="intro-vol">EXTREME VOLATILITY</h2>
+            <h1 class="intro-logo">GRAVEYARD DUELS</h1>
+            <div class="intro-mw">MAX WIN 25 000x</div>
+            <button class="btn-spin" style="width:auto; height:auto; border-radius:6px; padding:20px 50px;" onclick="Slot.startGame()">VSTOUPIT DO HRY</button>
+        </div>
+    </div>
+
+    <div class="overlay fs-overlay" id="bw-screen" onclick="Slot.skipWin()">
+        <h1 class="fs-title" id="bw-txt">BIG WIN</h1>
+        <div class="fs-amt" id="bw-val">0.00 Kč</div>
+    </div>
+
+    <div class="overlay msg-overlay" id="sys-msg">
+        <div class="popup-box">
+            <h2 class="popup-title" id="msg-t">DUEL NA HŘBITOVĚ</h2>
+            <p class="popup-desc" id="msg-d">Text hlášky...</p>
+            <button class="btn-close" id="msg-b">POKRAČOVAT</button>
+        </div>
+    </div>
+
+    <div class="overlay bb-overlay" id="bb-screen">
+        <div class="popup-box">
+            <h2 class="popup-title">NÁKUP RYSŮ & BONUSŮ</h2>
+            <div class="bb-bet-adjust">
+                <button onclick="Slot.adjBetBB(-1)">-</button>
+                <span id="bb-current-bet">20 Kč</span>
+                <button onclick="Slot.adjBetBB(1)">+</button>
+            </div>
+            <div class="bb-cards">
+                <div class="bb-card bb-feature">
+                    <div class="bonus-buy-visual-icon" style="background-image: url('img/sym_vs.png'); filter: drop-shadow(0 0 5px #ff6a00);"></div>
+                    <h3>VS DUEL HUNT</h3>
+                    <p>Super vysoká volatilita.<br>Další spin garantuje minimálně 2+ VS duely.</p>
+                    <button class="btn-buy-opt" onclick="Slot.buyBonus('vs_2')">KOUPIT: <span id="bb-cost-vs2"></span></button>
+                </div>
+                
+                <div class="bb-card bb-feature">
+                    <div class="bonus-buy-visual-icon" style="background-image: url('img/sym_vs.png'); filter: drop-shadow(0 0 12px #ff1a1a); transform: scale(1.1);"></div>
+                    <h3>HELLISH CLASH</h3>
+                    <p>Extrémní volatilita.<br>Další spin garantuje minimálně 3+ VS duely.</p>
+                    <button class="btn-buy-opt" onclick="Slot.buyBonus('vs_3')">KOUPIT: <span id="bb-cost-vs3"></span></button>
+                </div>
+
+                <div class="bb-card">
+                    <div class="bonus-buy-visual-icon" style="background-image: url('img/scatter_robbery.png');"></div>
+                    <h3>GRAVE ROBBERY</h3>
+                    <p>Vysoká volatilita.<br>Zamknuté Wildy se netočí (12 Free Spinů).</p>
+                    <button class="btn-buy-opt" onclick="Slot.buyBonus('sticky')">KOUPIT: <span id="bb-cost-sticky"></span></button>
+                </div>
+                
+                <div class="bb-card bb-duel">
+                    <div class="bonus-buy-visual-icon" style="background-image: url('img/scatter_duels.png');"></div>
+                    <h3>GRAVE DUELS</h3>
+                    <p>Extrémní volatilita.<br>Šance na VS duely a velké násobiče (10 FS).</p>
+                    <button class="btn-buy-opt" onclick="Slot.buyBonus('duel')">KOUPIT: <span id="bb-cost-duel"></span></button>
+                </div>
+            </div>
+            <button class="btn-close" onclick="Slot.closeBB()">ZAVŘÍT</button>
+        </div>
+    </div>
+
+    <div class="overlay info-overlay" id="info-screen">
+        <div class="popup-box" style="max-height:85vh; overflow-y:auto; max-width: 750px;">
+            <h2 class="popup-title">PRAVIDLA & VÝPLATY</h2>
+            <div class="info-section">
+                <h3>Hodnoty Symbolů (Při sázce <span id="info-current-bet" style="color:var(--cyan);">20 Kč</span>)</h3>
+                <div class="sym-grid" id="dynamic-pays"></div>
+            </div>
+            <div class="info-section">
+                <h3>💀 ABSOLUTNÍ MAX WIN: 25 000x 💀</h3>
+                <p>Maximální výhra jest zastropována na 25 000x tvé sázky. Po jejím dosažení bonus okamžitě končí.</p>
+            </div>
+            <div class="info-section">
+                <h3>15 Výherních Linií na 5x5 Mřížce</h3>
+                <div class="paylines-visual" id="paylines-container"></div>
+            </div>
+            <button class="btn-close" onclick="Slot.closeInfo()">ZAVŘÍT</button>
+        </div>
+    </div>
+
+    <div class="game-container">
+        <div class="slot-machine" id="slot-machine-wrapper">
+            
+            <div class="slot-frame-title">GRAVEYARD DUELS</div>
+
+            <div class="stone-stats-display">
+                <div class="stat-left-zone">
+                    <div class="clean-stat-box">
+                        <span class="lbl">ZŮSTATEK</span>
+                        <span class="val" style="color:var(--cyan);" id="wallet-bal">65 524.00 Kč</span>
+                    </div>
+                    <div class="clean-stat-box bonus-win-box-style" id="bonus-win-box">
+                        <span class="lbl">VÝHRA BONUSU</span>
+                        <span class="val" style="color:var(--pink);" id="bonus-win">0.00 Kč</span>
+                    </div>
+                </div>
+
+                <div class="stat-center-zone"></div>
+
+                <div class="clean-stat-box stat-right-zone">
+                    <span class="lbl">VÝHRA</span>
+                    <span class="val" style="color:var(--gold);" id="spin-win">0.00 Kč</span>
+                </div>
+            </div>
+
+            <div class="reels-grid" id="reels-container"></div>
+            
+            <div class="menu-drawer" id="menu-drawer-panel">
+                <div class="menu-item" onclick="Slot.toggleSoundMenu()">
+                    <span>ZVUK</span>
+                    <span class="toggle-status" id="menu-sound-status">VYPNUTÝ</span>
+                </div>
+                <div class="menu-item" onclick="Slot.toggleFastSpin()">
+                    <span>FAST SPIN</span>
+                    <span class="toggle-status" id="menu-fast-status">VYPNUTÝ</span>
+                </div>
+                <div class="menu-item" onclick="Slot.openInfoMenu()">
+                    <span>ℹ️ PRAVIDLA & LINIE</span>
+                </div>
+            </div>
+
+            <div class="as-dropdown" id="autospin-dropdown-menu">
+                <button class="as-btn-opt" onclick="Slot.startAutospin(10)">10 SPINŮ</button>
+                <button class="as-btn-opt" onclick="Slot.startAutospin(25)">25 SPINŮ</button>
+                <button class="as-btn-opt" onclick="Slot.startAutospin(50)">50 SPINŮ</button>
+                <button class="as-btn-opt" onclick="Slot.startAutospin(100)">100 SPINŮ</button>
+                <button class="as-btn-opt" onclick="Slot.startAutospin(500)">500 SPINŮ</button>
+                <button class="as-btn-opt" onclick="Slot.startAutospin(1000)">1000 SPINŮ</button>
+                
+                <label class="as-skip-container">
+                    <input type="checkbox" id="as-skip-bonus-checkbox">
+                    <span>Přeskočit a spustit bonus</span>
+                </label>
+                
+                <button class="as-btn-opt" style="border-color:var(--blood-red); color:var(--bright-blood); margin-top:5px;" onclick="Slot.toggleAsMenu()">ZRUŠIT</button>
+            </div>
+
+            <div class="control-panel">
+                <div class="left-controls-group">
+                    <button class="btn-round-action" onclick="Slot.toggleMenuDrawer()">☰</button>
+                    <button class="btn-bonus-circle" onclick="Slot.openBB()">BONUS</button>
+                </div>
+
+                <div class="right-controls-group">
+                    <div class="bet-container-vertical">
+                        <span class="lbl">SÁZKA</span>
+                        <div class="bet-arrows-row">
+                            <button class="btn-arrow" onclick="Slot.adjBet(-1)">▼</button>
+                            <span class="val" id="bet-amt" style="font-family:'Cinzel Decorative'; font-weight:900; font-size:19px;">20.00 Kč</span>
+                            <button class="btn-arrow" onclick="Slot.adjBet(1)">▲</button>
+                        </div>
+                    </div>
+
+                    <button class="btn-autospin-small" id="btn-auto" onclick="Slot.toggleAsMenu()">AUTO</button>
+                    
+                    <button class="btn-spin-ritual-gothic" id="btn-spin" onclick="Slot.spin()">
+                        <span class="btn-text-label">SPIN</span>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+        <div class="win-ticker" style="display:none;" id="total-win"></div>
+        <div style="display:none;" id="total-accumulated-win"></div>
+    </div>
+
+    <div class="lightning-flash" id="ambient-lightning"></div>
+    <div class="crow-container">
+        <div class="crow crow1"></div>
+        <div class="crow crow2"></div>
+        <div class="crow crow3"></div>
+    </div>
+
+    <script>
+        const delay = ms => new Promise(res => setTimeout(res, ms));
+        const fmt = v => Number(v).toFixed(2) + " Kč";
+
+        const Slot = {
+            db: { bal: 65524, bet: 20, inFs: false, fsLeft: 0, fsWin: 0, bonusType: null, autoLeft: 0, inAuto: false },
+            spinActive: false, sfxOn: false, audioCtx: null, forceBonusDrop: null, skipWinAction: false,
+            fastSpinOn: false,
+            stickyGrid: Array(5).fill().map(() => Array(5).fill(false)),
+
+            symDefs: [
+                { i: '9', c: 'sym-9' }, { i: '10', c: 'sym-10' }, { i: 'J', c: 'sym-j' },
+                { i: 'Q', c: 'sym-q' }, { i: 'K', c: 'sym-k' }, { i: 'A', c: 'sym-a' },
+                { i: '✝️', c: 'sym-kriz' }, { i: '💀', c: 'sym-lebka' }, 
+                { i: '💧', c: 'sym-krev' },     
+                { i: '⚰️', c: 'sym-marnice' }   
+            ],
+
+            pays: { 
+                '⚰️': 1.2, '💧': 0.6, '💀': 0.3, '✝️': 0.2, 
+                'A': 0.15, 'K': 0.15, 'Q': 0.1, 'J': 0.1, '10': 0.1, '9': 0.1 
+            },
+            
+            multiplierWeights: [
+                { m: 2, w: 450 }, { m: 3, w: 300 }, { m: 4, w: 180 }, { m: 5, w: 120 },
+                { m: 10, w: 50 }, { m: 25, w: 20 }, { m: 50, w: 8 }, { m: 100, w: 3 },
+                { m: 250, w: 1 }, { m: 500, w: 0.5 }, { m: 1000, w: 0.05 }
+            ],
+
+            paylines: [
+                [0,0,0,0,0], [1,1,1,1,1], [2,2,2,2,2], [3,3,3,3,3], [4,4,4,4,4], 
+                [0,1,2,3,4], [4,3,2,1,0], [0,1,2,1,0], [4,3,2,3,4], 
+                [1,2,3,2,1], [3,2,1,2,3], [2,1,0,1,2], [2,3,4,3,2], [1,0,1,0,1], [3,4,3,4,3] 
+            ],
+
+            getRandomMultiplier: () => {
+                let totalWeight = Slot.multiplierWeights.reduce((sum, item) => sum + item.w, 0);
+                let rand = Math.random() * totalWeight;
+                for (let item of Slot.multiplierWeights) {
+                    if (rand < item.w) return item.m;
+                    rand -= item.w;
+                }
+                return 2; 
+            },
+
+            startGame: () => {
+                document.getElementById('intro-screen').style.opacity = '0';
+                setTimeout(() => document.getElementById('intro-screen').style.display = 'none', 500);
+                Slot.initAudio(); Slot.sfxOn = true;
+                document.getElementById('menu-sound-status').innerText = "ZAPNUTÝ";
+                Slot.playSFX(200, 'square', 0.5, 0.1, 50);
+            },
+
+            init: () => { Slot.buildReelsGrid(); Slot.generatePaylineVisuals(); Slot.updUI(); setInterval(Slot.randomLightning, 8000); },
+
+            updUI: () => {
+                document.getElementById('wallet-bal').innerText = fmt(Slot.db.bal);
+                document.getElementById('bet-amt').innerText = fmt(Slot.db.bet);
+                document.getElementById('bonus-win').innerText = fmt(Slot.db.fsWin);
+                
+                let bonusBox = document.getElementById('bonus-win-box');
+                if (Slot.db.inFs) {
+                    bonusBox.classList.add('show-bonus-panel');
+                } else {
+                    bonusBox.classList.remove('show-bonus-panel');
+                }
+
+                let spinBtn = document.getElementById('btn-spin');
+                let autoBtn = document.getElementById('btn-auto');
+                
+                if (Slot.db.inFs) {
+                    spinBtn.innerHTML = `<span class="btn-text-label" style="font-size:24px;">${Slot.db.fsLeft}</span>`;
+                    spinBtn.disabled = true; 
+                    autoBtn.disabled = true;
+                } else if (Slot.db.inAuto) {
+                    spinBtn.innerHTML = `<span class="btn-text-label">STOP</span>`;
+                    spinBtn.disabled = false; 
+                    autoBtn.innerText = Slot.db.autoLeft;
+                    autoBtn.disabled = false;
+                } else {
+                    spinBtn.innerHTML = `<span class="btn-text-label">SPIN</span>`;
+                    spinBtn.disabled = Slot.spinActive;
+                    autoBtn.innerText = "AUTO";
+                    autoBtn.disabled = Slot.spinActive;
+                }
+            },
+
+            toggleAsMenu: () => {
+                if (Slot.spinActive && !Slot.db.inAuto) return;
+                document.getElementById('autospin-dropdown-menu').classList.toggle('show');
+            },
+
+            startAutospin: async (count) => {
+                Slot.toggleAsMenu();
+                Slot.db.inAuto = true;
+                Slot.db.autoLeft = count;
+                Slot.updUI();
+                await Slot.spin();
+            },
+
+            toggleMenuDrawer: () => {
+                if (Slot.spinActive) return;
+                document.getElementById('menu-drawer-panel').classList.toggle('open');
+                Slot.playSFX(400, 'sine', 0.05, 0.05);
+            },
+            closeMenuDrawer: () => { document.getElementById('menu-drawer-panel').classList.remove('open'); },
+
+            toggleSoundMenu: () => {
+                Slot.sfxOn = !Slot.sfxOn; Slot.initAudio();
+                document.getElementById('menu-sound-status').innerText = Slot.sfxOn ? "ZAPNUTÝ" : "VYPNUTÝ";
+                if(Slot.sfxOn) Slot.playSFX(300, 'sine', 0.1, 0.1);
+            },
+
+            toggleFastSpin: () => {
+                Slot.fastSpinOn = !Slot.fastSpinOn;
+                document.getElementById('menu-fast-status').innerText = Slot.fastSpinOn ? "ZAPNUTÝ" : "VYPNUTÝ";
+                Slot.playSFX(350, 'sine', 0.1, 0.1);
+            },
+
+            openInfoMenu: () => {
+                Slot.closeMenuDrawer(); if(Slot.spinActive) return;
+                document.getElementById('info-current-bet').innerText = fmt(Slot.db.bet);
+                let html = '';
+                Slot.symDefs.forEach(symDef => {
+                    let base = Slot.pays[symDef.i] * Slot.db.bet; if(base === undefined) return;
+                    html += `
+                        <div class="pay-card">
+                            <div class="sym-visual-box ${symDef.c}"></div>
+                            <div class="vals">
+                                5x = <span>${fmt(base * 10)}</span><br>
+                                4x = <span>${fmt(base * 3)}</span><br>
+                                3x = <span>${fmt(base * 1)}</span>
+                            </div>
+                        </div>`;
+                });
+                document.getElementById('dynamic-pays').innerHTML = html;
+                document.getElementById('info-screen').classList.add('show'); Slot.playSFX(400, 'sine', 0.1, 0.1);
+            },
+            closeInfo: () => { document.getElementById('info-screen').classList.remove('show'); },
+
+            adjBet: (dir) => {
+                if (Slot.spinActive) return;
+                Slot.db.bet += dir * (Slot.db.bet >= 100 ? 50 : 10);
+                if (Slot.db.bet < 10) Slot.db.bet = 10; if (Slot.db.bet > 1000) Slot.db.bet = 1000;
+                Slot.updUI();
+            },
+
+            adjBetBB: (dir) => { Slot.adjBet(dir); Slot.updBBUI(); },
+            updBBUI: () => {
+                document.getElementById('bb-current-bet').innerText = fmt(Slot.db.bet);
+                document.getElementById('bb-cost-vs2').innerText = fmt(Slot.db.bet * 50);
+                document.getElementById('bb-cost-vs3').innerText = fmt(Slot.db.bet * 120);
+                document.getElementById('bb-cost-sticky').innerText = fmt(Slot.db.bet * 100);
+                document.getElementById('bb-cost-duel').innerText = fmt(Slot.db.bet * 300);
+            },
+
+            openBB: () => { if (Slot.spinActive) return; Slot.closeMenuDrawer(); Slot.updBBUI(); document.getElementById('bb-screen').classList.add('show'); Slot.playSFX(300, 'sine', 0.1, 0.1); },
+            closeBB: () => { document.getElementById('bb-screen').classList.remove('show'); },
+
+            generatePaylineVisuals: () => {
+                const container = document.getElementById('paylines-container'); container.innerHTML = '';
+                Slot.paylines.forEach((line) => {
+                    let html = `<div class="payline-diagram"><div class="payline-grid">`;
+                    for(let y=0; y<5; y++) {
+                        for(let x=0; x<5; x++) { html += `<div class="payline-cell ${line[x] === y ? 'active' : ''}"></div>`; }
+                    }
+                    container.innerHTML += html + `</div></div>`;
+                });
+            },
+
+            buildReelsGrid: () => {
+                const container = document.getElementById('reels-container'); container.innerHTML = '';
+                for (let x = 0; x < 5; x++) {
+                    const reelEl = document.createElement('div'); reelEl.className = 'reel';
+                    for (let y = 0; y < 5; y++) {
+                        const cell = document.createElement('div');
+                        let rndSym = Slot.symDefs[Math.floor(Math.random() * Slot.symDefs.length)];
+                        cell.className = `cell normal ${rndSym.c}`; cell.innerHTML = `<span class="sym-text">${rndSym.i}</span>`;
+                        reelEl.appendChild(cell);
+                    }
+                    container.appendChild(reelEl);
+                }
+            },
+
+            initAudio: () => {
+                if (!Slot.audioCtx) Slot.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (Slot.audioCtx.state === 'suspended') Slot.audioCtx.resume();
+            },
+            
+            playSFX: (freq, type, dur, vol = 0.05, slide = null) => {
+                if (!Slot.sfxOn || !Slot.audioCtx) return;
+                try {
+                    const osc = Slot.audioCtx.createOscillator(); const gain = Slot.audioCtx.createGain();
+                    osc.type = type; osc.frequency.setValueAtTime(freq, Slot.audioCtx.currentTime);
+                    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, Slot.audioCtx.currentTime + dur);
+                    gain.gain.setValueAtTime(vol, Slot.audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, Slot.audioCtx.currentTime + dur);
+                    osc.connect(gain); gain.connect(Slot.audioCtx.destination);
+                    osc.start(); osc.stop(Slot.audioCtx.currentTime + dur);
+                } catch (e) {}
+            },
+
+            triggerLightning: () => {
+                const flash = document.getElementById('ambient-lightning'); const wrapper = document.getElementById('slot-machine-wrapper');
+                flash.classList.add('strike'); wrapper.style.transform = 'translateY(2px) scale(0.995)';
+                setTimeout(() => { flash.classList.remove('strike'); wrapper.style.transform = 'none'; }, 400);
+            },
+            randomLightning: () => { if (Math.random() < 0.35 && !Slot.spinActive) Slot.triggerLightning(); },
+
+            buyBonus: async (type) => {
+                Slot.closeBB(); if (Slot.spinActive) return;
+                let cost = 0;
+                if (type === 'vs_2') cost = Slot.db.bet * 50;
+                else if (type === 'vs_3') cost = Slot.db.bet * 120;
+                else if (type === 'sticky') cost = Slot.db.bet * 100;
+                else if (type === 'duel') cost = Slot.db.bet * 300;
+
+                if (Slot.db.bal < cost) return await showMsg("CHYBA", "Nedostatek kreditu.");
+                Slot.db.bal -= cost; Slot.forceBonusDrop = type; Slot.updUI(); await Slot.spin();
+            },
+
+            triggerBonus: async (type, isBought = false) => {
+                Slot.db.inFs = true; Slot.db.bonusType = type; Slot.db.fsLeft = type === 'duel' ? 10 : 12; Slot.db.fsWin = 0;
+                
+                let skipBonusIntro = document.getElementById('as-skip-bonus-checkbox').checked;
+                
+                if (type === 'duel') {
+                    await showMsg("GRAVE DUELS ACTIVATED", (isBought ? "PROKLETÝ BONUS ZAKOUPEN!\n\n" : "ZBRANĚ VYVOLALY SOUBOJ!\n\n") + "Získáváš 10 Free Spinů.\nNa mřížku přichází VS Duely bez jakéhokoliv slitování.", skipBonusIntro);
+                } else {
+                    await showMsg("GRAVE ROBBERY ACTIVATED", (isBought ? "LOUPEŽ KRYPTY ZAKOUPENA!\n\n" : "HROBY OTEVŘELY BRÁNY KRYPTY!\n\n") + "Získáváš 12 Free Spinů.\nVšechny padlé Wildy se zablokují na svém místě.", skipBonusIntro);
+                }
+                
+                document.getElementById('spin-win').innerText = fmt(0); 
+                Slot.spinActive = false; 
+                Slot.updUI(); 
+                await Slot.spin(); 
+            },
+
+            spin: async () => {
+                if (Slot.db.inAuto && Slot.spinActive) {
+                    Slot.db.inAuto = false; Slot.db.autoLeft = 0; Slot.updUI(); return;
+                }
+
+                if (Slot.spinActive && !Slot.db.inFs) return; 
+                Slot.closeMenuDrawer();
+                let boughtType = Slot.forceBonusDrop; Slot.forceBonusDrop = null; 
+
+                if (!Slot.db.inFs && boughtType !== 'sticky' && boughtType !== 'duel') {
+                    let cost = Slot.db.bet;
+                    if (boughtType === 'vs_2') cost = Slot.db.bet * 50;
+                    else if (boughtType === 'vs_3') cost = Slot.db.bet * 120;
+
+                    if (Slot.db.bal < cost) {
+                        Slot.db.inAuto = false; Slot.updUI();
+                        return await showMsg("CHYBA", "Nedostatek kreditu.");
+                    }
+                    if (boughtType !== 'vs_2' && boughtType !== 'vs_3') {
+                        Slot.db.bal -= Slot.db.bet;
+                    }
+                    document.getElementById('spin-win').innerText = fmt(0);
+                }
+                
+                Slot.spinActive = true; document.getElementById('spin-win').innerText = fmt(0); Slot.updUI();
+                const container = document.getElementById('reels-container'); const reels = Array.from(container.children);
+                reels.forEach(r => r.className = 'reel'); 
+
+                let speedMod = Slot.fastSpinOn ? 0.3 : 1.0;
+
+                reels.forEach((r, idx) => {
+                    Array.from(r.children).forEach((c, yIdx) => {
+                        let isStickyWild = Slot.db.inFs && Slot.db.bonusType === 'sticky' && Slot.stickyGrid[idx][yIdx];
+                        if (!isStickyWild) {
+                            c.style.transform = 'translateY(150px)'; c.style.opacity = '0';
+                            c.style.transition = `transform ${0.05 + idx * 0.03 * speedMod}s ease-in, opacity ${0.05 + idx * 0.03 * speedMod}s`;
+                        }
+                        c.classList.remove('rip-grave');
+                    });
+                });
+                await delay(180 * speedMod);
+
+                let matrix = []; let scattersDuel = 0; let scattersSticky = 0;
+                
+                for (let x = 0; x < 5; x++) {
+                    let col = []; 
+                    let hasVS = false; 
+                    
+                    for (let y = 0; y < 5; y++) {
+                        if (Slot.db.inFs && Slot.db.bonusType === 'sticky' && Slot.stickyGrid[x][y]) {
+                            col.push({ t: 'wild', def: {i: '🦇', c: 'sym-wild'} }); continue; 
+                        }
+
+                        let vsChance = 0;
+                        if (Slot.db.bonusType === 'duel') {
+                            vsChance = 0.045;
+                        } else if (Slot.db.bonusType === 'sticky') {
+                            vsChance = 0.0; 
+                        } else {
+                            vsChance = 0.006; 
+                        }
+
+                        let wildChance = Slot.db.bonusType === 'sticky' ? 0.06 : 0.012;
+                        let scatterChance = !Slot.db.inFs && !boughtType ? 0.016 : 0; 
+
+                        let r = Math.random();
+                        if (r < vsChance && !hasVS) { 
+                            col.push({ t: 'vs', def: {i: 'VS', c: 'sym-vs'} }); 
+                            hasVS = true; 
+                        }
+                        else if (r < vsChance + wildChance) col.push({ t: 'wild', def: {i: '🦇', c: 'sym-wild'} }); 
+                        else if (r < vsChance + wildChance + scatterChance) { col.push({ t: 'scatter_duel', def: {i: '🔫', c: 'sym-zbran'} }); scattersDuel++; } 
+                        else if (r < vsChance + wildChance + scatterChance * 2) { col.push({ t: 'scatter_sticky', def: {i: '🪦', c: 'sym-hrob'} }); scattersSticky++; } 
+                        else col.push({ t: 'normal', def: Slot.symDefs[Math.floor(Math.random() * Slot.symDefs.length)] });
+                    }
+                    matrix.push(col);
+                }
+
+                if (boughtType === 'duel' || boughtType === 'sticky') {
+                    let scT = boughtType === 'duel' ? 'scatter_duel' : 'scatter_sticky';
+                    let scDef = boughtType === 'duel' ? {i: '🔫', c: 'sym-zbran'} : {i: '🪦', c: 'sym-hrob'};
+                    let cols = [0, 1, 2, 3, 4].sort(() => 0.5 - Math.random()).slice(0, 3);
+                    cols.forEach(x => { let y = Math.floor(Math.random() * 5); matrix[x][y] = { t: scT, def: scDef }; });
+                } 
+                else if (boughtType === 'vs_2' || boughtType === 'vs_3') {
+                    let countToDrop = boughtType === 'vs_2' ? 2 : 3;
+                    if (Math.random() < 0.10) countToDrop++; 
+                    if (countToDrop > 5) countToDrop = 5;
+
+                    let targetCols = [0, 1, 2, 3, 4].sort(() => 0.5 - Math.random()).slice(0, countToDrop);
+                    targetCols.forEach(x => {
+                        let y = Math.floor(Math.random() * 5);
+                        matrix[x][y] = { t: 'vs', def: {i: 'VS', c: 'sym-vs'} };
+                    });
+                }
+
+                let currentDuelScatters = 0; let currentStickyScatters = 0;
+
+                for (let x = 0; x < 5; x++) {
+                    let isTeaser = (!Slot.db.inFs && (currentDuelScatters >= 2 || currentStickyScatters >= 2));
+                    
+                    for (let y = 0; y < 5; y++) {
+                        let isStickyWild = Slot.db.inFs && Slot.db.bonusType === 'sticky' && Slot.stickyGrid[x][y];
+                        if (isStickyWild) {
+                            reels[x].children[y].className = `cell wild sym-wild sticky-locked`;
+                            continue;
+                        }
+
+                        const d = matrix[x][y];
+                        const cell = reels[x].children[y];
+                        
+                        cell.className = `cell ${d.t} ${d.def.c}`; cell.innerHTML = `<span class="sym-text">${d.def.i}</span>`;
+                        cell.style.transform = 'translateY(-150px)'; cell.style.opacity = '0';
+                        
+                        let dropTime = isTeaser ? (1000 * speedMod) : ((x * 50 + y * 10) * speedMod);
+                        requestAnimationFrame(() => setTimeout(() => {
+                            cell.style.transition = 'transform 0.14s ease-out, opacity 0.08s';
+                            cell.style.transform = 'translateY(0)'; cell.style.opacity = '1';
+                        }, dropTime));
+                    }
+
+                    if (isTeaser) {
+                        Slot.playSFX(50, 'sine', 0.8 * speedMod, 0.2); await delay(1000 * speedMod);
+                        Slot.playSFX(120, 'square', 0.1, 0.15); 
+                    } else {
+                        let hasMovingCells = matrix[x].some((c, yIdx) => !(Slot.db.inFs && Slot.db.bonusType === 'sticky' && Slot.stickyGrid[x][yIdx]));
+                        if(hasMovingCells) {
+                            setTimeout(() => Slot.playSFX(110, 'sine', 0.04, 0.08), x * 50 * speedMod);
+                        }
+                        await delay(65 * speedMod);
+                    }
+
+                    for (let y = 0; y < 5; y++) {
+                        if (matrix[x][y].t === 'scatter_duel') currentDuelScatters++;
+                        if (matrix[x][y].t === 'scatter_sticky') currentStickyScatters++;
+                    }
+                }
+                await delay(350 * speedMod);
+
+                if (Slot.db.inFs && Slot.db.bonusType === 'sticky') {
+                    for (let x = 0; x < 5; x++) {
+                        for (let y = 0; y < 5; y++) {
+                            if (matrix[x][y].t === 'wild') Slot.stickyGrid[x][y] = true;
+                        }
+                    }
+                }
+
+                await Slot.processGraveyardDuels(matrix, reels);
+                let maxWinTriggered = await Slot.evaluateWins(matrix, reels);
+
+                if (maxWinTriggered) return;
+
+                if (!Slot.db.inFs) {
+                    if (currentDuelScatters >= 3) { await delay(800); Slot.spinActive = false; await Slot.triggerBonus('duel', boughtType === 'duel'); return; } 
+                    else if (currentStickyScatters >= 3) { await delay(800); Slot.spinActive = false; await Slot.triggerBonus('sticky', boughtType === 'sticky'); return; }
+                }
+
+                if (Slot.db.inFs) {
+                    Slot.db.fsLeft--; Slot.updUI();
+                    if (Slot.db.fsLeft > 0) { 
+                        await delay(1200 * speedMod); Slot.spinActive = false; await Slot.spin(); return; 
+                    } else {
+                        let skipBonusIntro = document.getElementById('as-skip-bonus-checkbox').checked;
+                        await showMsg("BONUS COMPLETED", `Totální hřbitovní drancování dokončeno.\n\nKořist: ${fmt(Slot.db.fsWin)}`, skipBonusIntro);
+                        Slot.db.bal += Slot.db.fsWin; Slot.db.inFs = false; Slot.db.bonusType = null;
+                        Slot.stickyGrid = Array(5).fill().map(() => Array(5).fill(false));
+                        Slot.db.fsWin = 0; 
+                        document.getElementById('spin-win').innerText = fmt(0);
+                    }
+                }
+
+                if (Slot.db.inAuto && !Slot.db.inFs) {
+                    Slot.db.autoLeft--; Slot.updUI();
+                    if (Slot.db.autoLeft > 0) {
+                        await delay(600 * speedMod); Slot.spinActive = false; await Slot.spin(); return;
+                    } else { Slot.db.inAuto = false; }
+                }
+                
+                Slot.spinActive = false; Slot.updUI();
+            },
+
+            processGraveyardDuels: async (matrix, reels) => {
+                let expandedCols = [];
+                for (let x = 0; x < 5; x++) {
+                    for (let y = 0; y < 5; y++) {
+                        if (matrix[x][y].t === 'vs') { if (!expandedCols.includes(x)) expandedCols.push(x); }
+                    }
+                }
+
+                if (expandedCols.length > 0) {
+                    for (let x of expandedCols) {
+                        let reelEl = reels[x]; Slot.playSFX(75, 'sine', 0.12, 0.3);
+                        reelEl.className = 'reel expanded-reel expanded-reel-animate duel-state-start';
+                        
+                        let smokeEl = document.createElement('div');
+                        smokeEl.className = 'smoke-burst';
+                        reelEl.appendChild(smokeEl);
+
+                        for (let y = 0; y < 5; y++) { reelEl.children[y].innerHTML = ''; reelEl.children[y].className = 'cell'; }
+                        await delay(250); 
+
+                        let mReaper = Slot.getRandomMultiplier(); 
+                        let mHuman = Slot.getRandomMultiplier();
+                        if (mReaper === mHuman) mHuman = mHuman * 2;
+
+                        let containerVS = document.createElement('div');
+                        containerVS.className = 'duel-vs-box';
+                        containerVS.innerHTML = `
+                            <div class="multi-reaper">${mReaper}x</div>
+                            <div class="multi-human">${mHuman}x</div>
+                        `;
+                        reelEl.appendChild(containerVS);
+
+                        Slot.playSFX(100, 'sawtooth', 0.5, 0.15, 40); await delay(1000); 
+
+                        reelEl.classList.add('duel-state-clash', 'shake-effect');
+                        smokeEl.classList.add('smoke-active'); 
+                        Slot.playSFX(55, 'triangle', 0.35, 0.5); Slot.playSFX(240, 'square', 0.15, 0.25, 10);
+                        await delay(220);
+
+                        let reaperWins = Math.random() < 0.5; 
+                        let winnerMultiplier = reaperWins ? mReaper : mHuman;
+
+                        containerVS.remove(); 
+
+                        reelEl.className = reaperWins ? 'reel expanded-reel duel-state-win-reaper shake-effect' : 'reel expanded-reel duel-state-win-human shake-effect';
+                        Slot.playSFX(reaperWins ? 140 : 420, reaperWins ? 'sawtooth' : 'sine', 0.4, 0.2);
+
+                        let centerCell = reelEl.children[2];
+                        centerCell.innerHTML = `<div class="duel-overlay-multi">${winnerMultiplier}x</div>`;
+
+                        for (let y = 0; y < 5; y++) { matrix[x][y].t = 'vs'; matrix[x][y].m = winnerMultiplier; }
+                        await delay(900); 
+                        reelEl.classList.remove('shake-effect');
+                        smokeEl.remove();
+                    }
+                }
+            },
+
+            skipWin: () => { Slot.skipWinAction = true; },
+
+            doBigWin: async (amt, bet) => {
+                let multi = amt / bet; if (multi < 15) return; 
+                Slot.skipWinAction = false;
+                const scr = document.getElementById('bw-screen'); const t = document.getElementById('bw-txt'); const v = document.getElementById('bw-val');
+                
+                if (multi >= 120) { 
+                    t.innerText = "LEGENDARY MALEDICTION"; 
+                    t.className = "fs-title legendary"; 
+                    Slot.playSFX(140, 'square', 2.5, 0.2); 
+                }
+                else if (multi >= 45) { 
+                    t.innerText = "EPIC SLAUGHTER"; 
+                    t.className = "fs-title epic"; 
+                    Slot.playSFX(190, 'square', 2.0, 0.12); 
+                }
+                else { 
+                    t.innerText = "GRAVE WIN"; 
+                    t.className = "fs-title"; 
+                    Slot.playSFX(280, 'square', 1.4, 0.1); 
+                }
+                
+                scr.classList.add('show');
+                await new Promise(res => {
+                    let startT = null; let dur = multi >= 50 ? 3500 : 2200;
+                    const step = (ts) => {
+                        if (Slot.skipWinAction) { v.innerText = fmt(amt); return res(); }
+                        if (!startT) startT = ts;
+                        let p = Math.min((ts - startT) / dur, 1);
+                        let current = amt * (p === 1 ? 1 : 1 - Math.pow(2, -10 * p));
+                        v.innerText = fmt(current);
+                        if (p < 1) requestAnimationFrame(step); else res();
+                    };
+                    requestAnimationFrame(step);
+                });
+                await delay(1200); scr.classList.remove('show'); await delay(300);
+            },
+
+            evaluateWins: async (matrix, reels) => {
+                let spinWinTotal = 0; let maxWinLimit = Slot.db.bet * 25000; let isMaxWin = false;
+                let winningCells = Array(5).fill().map(() => Array(5).fill(false));
+
+                Slot.paylines.forEach(line => {
+                    let bestLineWin = 0; let bestLineCells = [];
+
+                    Slot.symDefs.forEach(symDef => {
+                        let matchCount = 0; let currentCells = []; let lineMultipliers = [];
+
+                        for (let x = 0; x < 5; x++) {
+                            let y = line[x]; let cell = matrix[x][y];
+                            if (cell.def?.i === symDef.i || cell.t === 'wild' || cell.t === 'vs') {
+                                matchCount++; currentCells.push({x, y, el: reels[x].children[y]});
+                                if (cell.t === 'vs') lineMultipliers.push(cell.m);
+                            } else break; 
+                        }
+
+                        if (matchCount >= 3) {
+                            let basePay = Slot.pays[symDef.i] * Slot.db.bet; if(basePay === undefined) return;
+                            let lengthMulti = (matchCount === 5) ? 10 : ((matchCount === 4) ? 3 : 1);
+                            let sumDuelMultiplier = lineMultipliers.reduce((a, b) => a + b, 0);
+                            let finalDuelMultiplier = sumDuelMultiplier > 0 ? sumDuelMultiplier : 1;
+                            let win = basePay * lengthMulti * finalDuelMultiplier;
+
+                            if (win > bestLineWin) { bestLineWin = win; bestLineCells = currentCells; }
+                        }
+                    });
+
+                    if (bestLineWin > 0) {
+                        spinWinTotal += bestLineWin;
+                        bestLineCells.forEach(c => { c.el.classList.add('win'); winningCells[c.x][c.y] = true; });
+                    }
+                });
+
+                for (let x = 0; x < 5; x++) {
+                    for (let y = 0; y < 5; y++) {
+                        if (matrix[x][y].t === 'wild' && !winningCells[x][y]) { reels[x].children[y].classList.add('rip-grave'); }
+                    }
+                }
+
+                if (spinWinTotal > 0) {
+                    Slot.playSFX(280, 'triangle', 0.4, 0.08, 900); await Slot.doBigWin(spinWinTotal, Slot.db.bet);
+                    document.getElementById('spin-win').innerText = fmt(spinWinTotal);
+                    
+                    if (Slot.db.inFs) {
+                        if (Slot.db.fsWin + spinWinTotal >= maxWinLimit) {
+                            spinWinTotal = maxWinLimit - Slot.db.fsWin; Slot.db.fsWin = maxWinLimit; isMaxWin = true;
+                        } else { Slot.db.fsWin += spinWinTotal; }
+                        document.getElementById('bonus-win').innerText = fmt(Slot.db.fsWin);
+                    } else {
+                        if (spinWinTotal >= maxWinLimit) { spinWinTotal = maxWinLimit; isMaxWin = true; }
+                        Slot.db.bal += spinWinTotal;
+                    }
+                    Slot.updUI();
+                    await delay(800);
+                }
+
+                for (let x = 0; x < 5; x++) { Array.from(reels[x].children).forEach(c => c.classList.remove('win')); }
+
+                if (isMaxWin) {
+                    let skipBonusIntro = document.getElementById('as-skip-bonus-checkbox').checked;
+                    await showMsg("💀 MAX WIN 25 000x 💀", `Proklel jsi celý hřbitov a vybral nejhlubší krypty!\n\nVýhra: ${fmt(maxWinLimit)}`, skipBonusIntro);
+                    if (Slot.db.inFs) {
+                        Slot.db.bal += Slot.db.fsWin; Slot.db.inFs = false; Slot.db.fsLeft = 0; Slot.db.bonusType = null;
+                        Slot.stickyGrid = Array(5).fill().map(() => Array(5).fill(false));
+                    }
+                    Slot.spinActive = false; Slot.updUI(); return true; 
+                }
+                return false;
+            }
+        };
+
+        function showMsg(title, desc, autoSkip = false) {
+            return new Promise(res => {
+                document.getElementById('msg-t').innerText = title; document.getElementById('msg-d').innerText = desc;
+                const overlay = document.getElementById('sys-msg'); overlay.classList.add('show');
+                
+                let closed = false;
+                const closeFunc = () => {
+                    if (closed) return; closed = true;
+                    overlay.classList.remove('show'); res();
+                };
+
+                document.getElementById('msg-b').onclick = closeFunc;
+                
+                if (autoSkip) {
+                    setTimeout(closeFunc, 2000); 
+                }
+            });
+        }
+
+        window.onload = () => { Slot.init(); };
+    </script>
+</body>
+</html>
